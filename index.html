@@ -319,6 +319,7 @@
         <!-- Lig Butonu -->
         <div class="pt-4">
             <button id="openLeagueBtn" type="button" class="w-full py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-[0.98] border border-amber-400/50 text-amber-300 font-black text-sm tracking-wide transition-all cursor-pointer">🏆 LİG</button>
+            <button id="openFixtureBtn" type="button" class="w-full py-3 rounded-2xl bg-amber-400 text-slate-950 font-black text-sm cursor-pointer">📅 FİKSTÜR</button>
         </div>
 
         <!-- Maçı Başlat Butonu -->
@@ -5954,6 +5955,7 @@
             leagueScreen.classList.add('hidden');
             setupScreen.classList.remove('hidden');
         });
+        document.getElementById('openFixtureBtn').addEventListener('click', () => showLeague('fixture'));
         document.querySelectorAll('#leagueTabs button').forEach(b => b.addEventListener('click', () => { leagueTab = b.getAttribute('data-tab'); renderLeague(); }));
         // Lig maçı sırasında "Ayarlar"/"Ayarlara Dön" lig ekranına götürür
         ['setupBtn', 'ftBackSetupBtn'].forEach(id => document.getElementById(id).addEventListener('click', () => {
