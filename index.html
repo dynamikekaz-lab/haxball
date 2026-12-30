@@ -349,9 +349,10 @@
             <button type="button" id="leagueRenameBtn" title="Adını değiştir" class="px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-sky-300 cursor-pointer">✏️</button>
             <button type="button" id="leagueDelBtn" title="Ligi sil" class="px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-red-400 cursor-pointer">🗑️</button>
         </div>
-        <div id="leagueTabs" class="grid grid-cols-6 gap-1 mb-3">
+        <div id="leagueTabs" class="grid grid-cols-4 gap-1 mb-3">
             <button type="button" data-tab="table">📊 Puan</button>
             <button type="button" data-tab="play">⚽ Maç</button>
+            <button type="button" data-tab="fixture">📅 Fikstür</button>
             <button type="button" data-tab="scorers">🏅 Krallık</button>
             <button type="button" data-tab="history">📜 Geçmiş</button>
             <button type="button" data-tab="teams">👥 Takım</button>
@@ -4401,6 +4402,53 @@
             note.classList.remove('hidden');
         }
 
+        // ---- Fikstür: çift devreli, takım listesinden hesaplanır (ayrıca kaydedilmez) ----
+        let fxWeek = null, fxLid = null;
+        function buildFixture(teams) {
+            const ids = teams.map(t => t.id).sort();
+            if (ids.length % 2) ids.push(null); // tek sayıda takım: bay
+            const n = ids.length, first = [];
+            let rot = ids.slice();
+            for (let r = 0; r < n - 1; r++) {
+                const week = [];
+                for (let i = 0; i < n / 2; i++) {
+                    let h = rot[i], a = rot[n - 1 - i];
+                    if (i === 0 && r % 2) [h, a] = [a, h];
+                    week.push([h, a]);
+                }
+                first.push(week);
+                rot = [rot[0], rot[n - 1]].concat(rot.slice(1, n - 1));
+            }
+            return first.concat(first.map(w => w.map(m => [m[1], m[0]])));
+        }
+        function viewFixture(L) {
+            if (L.teams.length < 2) return emptyBox('Fikstür için en az 2 takım kaydet.');
+            const weeks = buildFixture(L.teams), byId = {}, done = {};
+            L.teams.forEach(t => byId[t.id] = t);
+            (seasonView(L).matches || []).forEach(m => { const k = m.home + '|' + m.away; if (!done[k]) done[k] = m; });
+            if (fxWeek === null || fxLid !== L.id) {
+                const next = weeks.findIndex(w => w.some(([h, a]) => h && a && !done[h + '|' + a]));
+                fxWeek = next < 0 ? weeks.length - 1 : next; fxLid = L.id;
+            }
+            fxWeek = Math.max(0, Math.min(weeks.length - 1, fxWeek));
+            const nav = 'px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm font-black text-white cursor-pointer';
+            let h = '<div class="flex items-center justify-between mb-2"><button type="button" data-act="fxweek" data-d="-1" class="' + nav + '">◀</button>' +
+                '<div class="text-sm font-black text-amber-300">' + (fxWeek + 1) + '. Hafta / ' + weeks.length + '</div>' +
+                '<button type="button" data-act="fxweek" data-d="1" class="' + nav + '">▶</button></div>' + coachBox() + '<div class="space-y-2 mt-2">';
+            let bye = '';
+            weeks[fxWeek].forEach(([hid, aid]) => {
+                if (!hid || !aid) { bye = byId[hid || aid].name; return; }
+                const m = done[hid + '|' + aid];
+                const mid = m ? '<span class="px-2 text-sm font-black text-white whitespace-nowrap">' + (+m.hg) + ' - ' + (+m.ag) + '</span>'
+                    : '<button type="button" data-act="fxplay" data-h="' + esc(hid) + '" data-a="' + esc(aid) + '" class="px-2 py-1 rounded-lg bg-emerald-500 text-slate-950 text-[11px] font-black whitespace-nowrap cursor-pointer">▶ Oyna</button>';
+                h += '<div class="flex items-center gap-2 rounded-xl bg-slate-900/90 border border-slate-800 px-3 py-2.5">' +
+                    '<div class="flex-1 min-w-0 text-right text-xs font-bold text-white truncate">' + esc(byId[hid].name) + '</div>' + mid +
+                    '<div class="flex-1 min-w-0 text-xs font-bold text-white truncate">' + esc(byId[aid].name) + '</div></div>';
+            });
+            if (bye) h += '<div class="text-center text-[11px] text-slate-400">Bay: ' + esc(bye) + '</div>';
+            return h + '</div>';
+        }
+
         function viewPlay(L) {
             if (L.teams.length < 2) return emptyBox('Maç yapmak için en az 2 takım kaydet.');
             if (!L.teams.some(t => t.id === leagueSel.home)) leagueSel.home = L.teams[0].id;
@@ -5540,7 +5588,7 @@
                 const on = b.getAttribute('data-tab') === leagueTab;
                 b.className = 'py-2 rounded-xl border-2 text-[10px] font-bold cursor-pointer whitespace-nowrap ' + (on ? 'border-emerald-400 text-white bg-slate-800' : 'border-slate-700 text-slate-400 bg-slate-900');
             });
-            const views = { table: viewTable, play: viewPlay, scorers: viewScorers, history: viewHistory, teams: viewTeams, cup: viewCup };
+            const views = { table: viewTable, play: viewPlay, fixture: viewFixture, scorers: viewScorers, history: viewHistory, teams: viewTeams, cup: viewCup };
             leagueBody.innerHTML = views[leagueTab](L);
         }
 
@@ -6033,6 +6081,12 @@
                 const a = L.teams.find(t => t.id === leagueSel.away);
                 if (!h || !a || h.id === a.id) { toast('İki farklı takım seç'); return; }
                 startLeagueMatch(h, a);
+            } else if (act === 'fxweek') {
+                fxWeek += parseInt(el.getAttribute('data-d'), 10); renderLeague();
+            } else if (act === 'fxplay') {
+                const h = L.teams.find(t => t.id === el.getAttribute('data-h'));
+                const a = L.teams.find(t => t.id === el.getAttribute('data-a'));
+                if (h && a) startLeagueMatch(h, a);
             } else if (act === 'cupstart') {
                 startCup();
             } else if (act === 'cupend') {
